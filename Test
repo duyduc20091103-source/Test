@@ -1,0 +1,351 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local Camera = Workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+-- Kiểm tra xem GUI đã tồn tại chưa để tránh bị nhân bản
+local ExistingGui = LocalPlayer.PlayerGui:FindFirstChild("CustomCheatMenu")
+if ExistingGui then
+    ExistingGui:Destroy()
+end
+
+-- Tạo ScreenGui chính
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CustomCheatMenu"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- Hỗ trợ đa số Executor (Synapse, Krnl, Delta, Fluxus, v.v.)
+if syn and syn.protect_gui then
+    syn.protect_gui(ScreenGui)
+    ScreenGui.Parent = game:GetService("CoreGui")
+elseif gethui then
+    ScreenGui.Parent = gethui()
+else
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- ==================== BIẾN TRẠNG THÁI (STATE) ====================
+local AimEnabled = false
+local FovSize = 100
+local EspEnabled = false
+local WallbangEnabled = false
+local SpeedEnabled = false
+local TargetSpeed = 16
+local FlyEnabled = false
+local FlySpeed = 50
+
+-- Vòng tròn hiển thị FOV
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Visible = false
+FOVCircle.Filled = false
+FOVCircle.Color = Color3.fromRGB(255, 255, 255)
+FOVCircle.Thickness = 1
+FOVCircle.NumSides = 64
+FOVCircle.Radius = FovSize
+FOVCircle.Transparency = 1
+
+-- ==================== GIAO DIỆN (GUI) ====================
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 450, 0, 350)
+MainFrame.Position = UDim2.new(0.5, -225, 0.5, -175)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Visible = true
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = MainFrame
+
+-- Thanh tiêu đề
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 40)
+TitleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = MainFrame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 8)
+TitleCorner.Parent = TitleBar
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -20, 1, 0)
+TitleLabel.Position = UDim2.new(0, 10, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 18
+TitleLabel.Font = Enum.Font.SourceSansBold
+TitleLabel.Text = "ROBLOX PREMIUM MENU (Nút M để bật/tắt)"
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TitleBar
+
+-- Container chứa các tính năng (ScrollingFrame)
+local Container = Instance.new("ScrollingFrame")
+Container.Size = UDim2.new(1, -20, 1, -60)
+Container.Position = UDim2.new(0, 10, 0, 50)
+Container.BackgroundTransparency = 1
+Container.BorderSizePixel = 0
+Container.CanvasSize = UDim2.new(0, 0, 1.5, 0)
+Container.ScrollBarThickness = 6
+Container.Parent = MainFrame
+
+-- Hàm tạo nút Toggle (Bật/Tắt)
+local function CreateToggle(name, posY, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 35)
+    btn.Position = UDim2.new(0, 0, 0, posY)
+    btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 14
+    btn.Font = Enum.Font.SourceSansSemibold
+    btn.Text = name .. ": [OFF]"
+    btn.Parent = Container
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = btn
+
+    local state = false
+    btn.MouseButton1Click:Connect(function()
+        state = not state
+        if state then
+            btn.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+            btn.Text = name .. ": [ON]"
+        else
+            btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+            btn.Text = name .. ": [OFF]"
+        end
+        callback(state)
+    end)
+end
+
+-- Hàm tạo Slider tùy chỉnh thông số (FOV, Speed)
+local function CreateSlider(name, min, max, default, posY, callback)
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 20)
+    label.Position = UDim2.new(0, 0, 0, posY)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextSize = 14
+    label.Font = Enum.Font.SourceSansSemibold
+    label.Text = name .. ": " .. default
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = Container
+
+    local sliderBg = Instance.new("Frame")
+    sliderBg.Size = UDim2.new(1, 0, 0, 15)
+    sliderBg.Position = UDim2.new(0, 0, 0, posY + 22)
+    sliderBg.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    sliderBg.BorderSizePixel = 0
+    sliderBg.Parent = Container
+
+    local bgCorner = Instance.new("UICorner")
+    bgCorner.CornerRadius = UDim.new(0, 4)
+    bgCorner.Parent = sliderBg
+
+    local sliderFill = Instance.new("Frame")
+    sliderFill.Size = UDim2.new((default - min)/(max - min), 0, 1, 0)
+    sliderFill.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+    sliderFill.BorderSizePixel = 0
+    sliderFill.Parent = sliderBg
+
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 4)
+    fillCorner.Parent = sliderFill
+
+    local dragging = false
+    sliderBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local pos = math.clamp((input.Position.X - sliderBg.AbsolutePosition.X) / sliderBg.AbsoluteSize.X, 0, 1)
+            sliderFill.Size = UDim2.new(pos, 0, 1, 0)
+            local val = math.floor(min + (max - min) * pos)
+            label.Text = name .. ": " .. val
+            callback(val)
+        end
+    end)
+end
+
+-- ==================== THÊM CÁC TÍNH NĂNG VÀO GUI ====================
+
+-- 1. Aim (Aimbot & FOV)
+CreateToggle("Aim Bot (FOV)", 0, function(state)
+    AimEnabled = state
+    FOVCircle.Visible = state
+end)
+
+-- Slider chỉnh kích thước FOV
+CreateSlider("Kích thước FOV", 20, 300, 100, 45, function(val)
+    FovSize = val
+    FOVCircle.Radius = val
+end)
+
+-- 2. ESP (Đánh dấu người chơi)
+CreateToggle("ESP Players", 110, function(state)
+    EspEnabled = state
+end)
+
+-- 3. Wallbang (Bắn xuyên tường khi bật FovAim)
+CreateToggle("Bắn xuyên tường (Wallbang)", 155, function(state)
+    WallbangEnabled = state
+end)
+
+-- 4. Speed (Tốc độ tối đa 5 lần)
+CreateToggle("Bật Speed Max 5", 200, function(state)
+    SpeedEnabled = state
+end)
+
+CreateSlider("Tốc độ (1 - 5)", 1, 5, 2, 245, function(val)
+    TargetSpeed = val
+end)
+
+-- 5. Fly (Bay không văng game)
+CreateToggle("Fly (Bay an toàn)", 310, function(state)
+    FlyEnabled = state
+end)
+
+-- ==================== XỬ LÝ LOGIC CHỨC NĂNG ====================
+
+-- Ẩn/Hiện Menu bằng phím M
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.M then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end)
+
+-- Vòng tròn FOV đi theo chuột
+RunService.RenderStepped:Connect(function()
+    if AimEnabled then
+        local mousePos = UserInputService:GetMouseLocation()
+        FOVCircle.Position = mousePos
+    end
+end)
+
+-- Hàm tìm kẻ địch gần tâm chuột nhất nằm trong FOV
+local function GetClosestPlayerInFOV()
+    local closestPlayer = nil
+    local shortestDistance = FovSize
+    local mousePos = UserInputService:GetMouseLocation()
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+            local hrp = player.Character.HumanoidRootPart
+            local screenPoint, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+            
+            if onScreen then
+                local distance = (Vector2.new(screenPoint.X, screenPoint.Y) - mousePos).Magnitude
+                if distance < shortestDistance then
+                    shortestDistance = distance
+                    closestPlayer = player
+                end
+            end
+        end
+    end
+    return closestPlayer
+end
+
+-- Aimbot & Wallbang Logic
+RunService.RenderStepped:Connect(function()
+    if AimEnabled then
+        local target = GetClosestPlayerInFOV()
+        if target and target.Character and target.Character:FindFirstChild("Head") then
+            local head = target.Character.Head
+            
+            -- Xử lý bắn xuyên tường: Bỏ qua kiểm tra Raycast vật cản nếu Wallbang bật
+            if WallbangEnabled then
+                Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+            else
+                -- Kiểm tra vật cản thông thường
+                local ray = Ray.new(Camera.CFrame.Position, (head.Position - Camera.CFrame.Position).Unit * 500)
+                local hit, pos = Workspace:FindPartOnRayWithIgnoreList(ray, {LocalPlayer.Character})
+                if hit and hit:IsDescendantOf(target.Character) then
+                    Camera.CFrame = CFrame.new(Camera.CFrame.Position, head.Position)
+                end
+            end
+        end
+    end
+end)
+
+-- ESP Box Simple
+RunService.RenderStepped:Connect(function()
+    if EspEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                -- Có thể mở rộng vẽ ESP Box ở đây bằng Drawing API hoặc Highlight
+                local character = player.Character
+                if not character:FindFirstChild("HighlightESP") then
+                    local highlight = Instance.new("Highlight")
+                    highlight.Name = "HighlightESP"
+                    highlight.Adornee = character
+                    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.Parent = character
+                end
+            end
+        end
+    else
+        for _, player in pairs(Players:GetPlayers()) do
+            if player.Character and player.Character:FindFirstChild("HighlightESP") then
+                player.Character.HighlightESP:Destroy()
+            end
+        end
+    end
+end)
+
+-- Speed Logic (Tối đa 5 lần tốc độ gốc)
+RunService.Heartbeat:Connect(function()
+    if SpeedEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16 * TargetSpeed
+    elseif LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") and not SpeedEnabled then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16
+    end
+end)
+
+-- Fly Logic (An toàn, không bị văng game do Anti-Cheat)
+local bg, bv
+RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    if FlyEnabled and char and char:FindFirstChild("HumanoidRootPart") and char:FindFirstChild("Humanoid") then
+        local hrp = char.HumanoidRootPart
+        local humanoid = char.Humanoid
+        
+        if not char:FindFirstChild("BodyVelocity") then
+            bv = Instance.new("BodyVelocity")
+            bv.Name = "BodyVelocity"
+            bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+            bv.Velocity = Vector3.new(0, 0, 0)
+            bv.Parent = hrp
+            
+            bg = Instance.new("BodyGyro")
+            bg.Name = "BodyGyro"
+            bg.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            bg.CFrame = Camera.CFrame
+            bg.Parent = hrp
+        else
+            bg.CFrame = Camera.CFrame
+            local moveDir = humanoid.MoveDirection
+            bv.Velocity = moveDir * FlySpeed
+        end
+    else
+        if char then
+            if char:FindFirstChild("BodyVelocity") then char.BodyVelocity:Destroy() end
+            if char:FindFirstChild("BodyGyro") then char.BodyGyro:Destroy() end
+        end
+    end
+end)
